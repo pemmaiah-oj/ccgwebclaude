@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@theme {
+  --color-navy: #0b1f3f;
+  --color-navy-800: #07162e;
+  --color-gold: #d4a537;
+  --color-gold-700: #8a6510;
+}
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: white; color: var(--color-navy); }
+@layer components {
+  .wrap { width: min(100% - 2rem, 72rem); margin-inline: auto; }
+  .btn { display: inline-block; padding: 0.75rem 1.5rem; font-weight: 600; transition: filter .2s; }
+  .btn:hover { filter: brightness(0.9); }
+}
