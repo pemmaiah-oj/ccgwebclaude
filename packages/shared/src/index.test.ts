@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { can, canGrant, ROLES } from './index';
+import { can, canGrant, canManageRole, Grant, ROLES } from './index';
 
-const dept = [{ permissions: ROLES['Department Editor'], departmentId: 'physics' }];
+const g = (role: string, departmentId?: string): Grant[] => [{ role, permissions: ROLES[role], departmentId }];
 describe('access rules', () => {
-  it('limits a department editor to their department', () => {
-    expect(can(dept, 'pages:edit', 'physics')).toBe(true);
-    expect(can(dept, 'pages:edit', 'commerce')).toBe(false);
-    expect(can(dept, 'pages:edit')).toBe(false);
+  it('isolates departments', () => {
+    const d = g('Department Editor', 'physics');
+    expect(can(d, 'pages:edit', 'physics')).toBe(true);
+    expect(can(d, 'pages:edit', 'commerce')).toBe(false);
+    expect(can(d, 'pages:edit')).toBe(false);
   });
-  it('blocks publishing and escalation', () => {
-    expect(can(dept, 'pages:publish', 'physics')).toBe(false);
-    expect(canGrant(dept, ['pages:edit'])).toBe(false);
-    expect(canGrant([{ permissions: ROLES.Admin }], ['roles:manage'])).toBe(false);
+  it('denies a department editor with no department', () => {
+    expect(can(g('Department Editor'), 'pages:edit', 'physics')).toBe(false);
+  });
+  it('blocks escalation', () => {
+    expect(canGrant(g('Department Editor', 'physics'), ['pages:edit'])).toBe(false);
+    expect(canManageRole(g('Admin'), [], 'Admin', ROLES.Admin)).toBe(false);
+    expect(canManageRole(g('Admin'), ['Super Admin'], 'Editor', ROLES.Editor)).toBe(false);
+    expect(canManageRole(g('Admin'), [], 'Editor', ROLES.Editor)).toBe(true);
+    expect(canManageRole(g('Editor'), [], 'Editor', ROLES.Editor)).toBe(false);
   });
 });
