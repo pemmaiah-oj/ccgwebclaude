@@ -1,11 +1,12 @@
-export const PERMISSIONS = ['pages:create','pages:edit','pages:publish','news:edit','news:publish','menus:manage','media:upload','departments:edit','users:manage','roles:manage','settings:manage','enquiries:manage','audit:read'] as const;
+export const PERMISSIONS = ['pages:create','pages:edit','pages:publish','news:edit','news:publish','menus:manage','media:upload','departments:edit','users:manage','roles:manage','settings:manage','enquiries:manage','audit:read',
+  'pages:delete','pages:manage','templates:manage','menus:publish','revisions:restore'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const author: Permission[] = ['pages:create','pages:edit','news:edit','media:upload','departments:edit'];
 export const ROLES: Record<string, readonly Permission[]> = {
   'Super Admin': PERMISSIONS,
   Admin: PERMISSIONS.filter((p) => p !== 'roles:manage'),
-  Editor: [...author, 'pages:publish', 'news:publish'],
+  Editor: [...author, 'pages:publish', 'news:publish', 'revisions:restore'],
   'Department Editor': author,
   'Admissions Officer': ['enquiries:manage'],
 };

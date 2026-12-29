@@ -19,4 +19,12 @@ describe('access rules', () => {
     expect(canManageRole(g('Admin'), [], 'Editor', ROLES.Editor)).toBe(true);
     expect(canManageRole(g('Editor'), [], 'Editor', ROLES.Editor)).toBe(false);
   });
+  it('limits the new CMS permissions', () => {
+    for (const p of ['pages:delete', 'pages:manage', 'templates:manage', 'menus:publish'] as const) {
+      expect(ROLES.Editor).not.toContain(p);
+      expect(ROLES['Department Editor']).not.toContain(p);
+    }
+    expect(ROLES['Department Editor']).not.toContain('revisions:restore');
+    expect(ROLES.Admin).not.toContain('roles:manage');
+  });
 });

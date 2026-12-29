@@ -1,10 +1,12 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
 enum UserStatus {
   INVITED
   ACTIVE
@@ -12,43 +14,51 @@ enum UserStatus {
 }
 
 model User {
-  id                 String     @id @default(uuid()) @db.Uuid
+  id                 String         @id @default(uuid()) @db.Uuid
   name               String
-  email              String     @unique
+  email              String         @unique
   passwordHash       String
-  status             UserStatus @default(INVITED)
+  status             UserStatus     @default(INVITED)
   totpSecret         String?
-  mustChangePassword Boolean    @default(false)
-  failedLogins       Int        @default(0)
+  mustChangePassword Boolean        @default(false)
+  failedLogins       Int            @default(0)
   lockedUntil        DateTime?
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
   roles              UserRole[]
   sessions           Session[]
   auditLogs          AuditLog[]
+  pagesCreated       Page[]         @relation("PageCreatedBy")
+  pagesUpdated       Page[]         @relation("PageUpdatedBy")
+  pageRevisions      PageRevision[]
 }
+
 model Role {
-  id          String           @id @default(uuid()) @db.Uuid
-  name        String           @unique
-  description String?
-  departmentScoped Boolean @default(false)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  users       UserRole[]
-  permissions RolePermission[]
+  id               String           @id @default(uuid()) @db.Uuid
+  name             String           @unique
+  description      String?
+  departmentScoped Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  users            UserRole[]
+  permissions      RolePermission[]
 }
+
 model Permission {
   id          String           @id @default(uuid()) @db.Uuid
   code        String           @unique
   description String?
   roles       RolePermission[]
 }
+
 model Department {
   id    String     @id @default(uuid()) @db.Uuid
   name  String
   slug  String     @unique
   roles UserRole[]
+  pages Page[]
 }
+
 model UserRole {
   id           String      @id @default(uuid()) @db.Uuid
   userId       String      @db.Uuid
@@ -57,16 +67,20 @@ model UserRole {
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   role         Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
   @@unique([userId, roleId, departmentId])
   @@index([roleId])
 }
+
 model RolePermission {
   roleId       String     @db.Uuid
   permissionId String     @db.Uuid
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
   @@id([roleId, permissionId])
 }
+
 model Session {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
@@ -75,9 +89,11 @@ model Session {
   revokedAt DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
   @@index([expiresAt])
 }
+
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
   actorId    String?  @db.Uuid
@@ -88,6 +104,120 @@ model AuditLog {
   ip         String?
   createdAt  DateTime @default(now())
   actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+enum NavigationItemType {
+  PAGE
+  CUSTOM_URL
+  EXTERNAL_URL
+}
+
+model Page {
+  id                  String     @id @default(uuid()) @db.Uuid
+  title               String
+  slug                String     @unique
+  parentId            String?    @db.Uuid
+  departmentId        String?    @db.Uuid
+  content             Json
+  status              PageStatus @default(DRAFT)
+  seoTitle            String?
+  seoDescription      String?
+  seoKeywords         String[]
+  featuredImageRef    String?
+  createdById         String     @db.Uuid
+  updatedById         String     @db.Uuid
+  publishedRevisionId String?    @unique @db.Uuid
+  publishedAt         DateTime?
+  scheduledAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  parent            Page?            @relation("PageTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children          Page[]           @relation("PageTree")
+  department        Department?      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdBy         User             @relation("PageCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy         User             @relation("PageUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  publishedRevision PageRevision?    @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: Restrict)
+  revisions         PageRevision[]   @relation("PageRevisions")
+  navigationItems   NavigationItem[]
+
+  @@index([parentId])
+  @@index([departmentId])
+  @@index([status, scheduledAt])
+  @@index([createdById])
+  @@index([updatedById])
+}
+
+model PageRevision {
+  id             String   @id @default(uuid()) @db.Uuid
+  pageId         String   @db.Uuid
+  number         Int
+  title          String
+  content        Json
+  seoTitle       String?
+  seoDescription String?
+  seoKeywords    String[]
+  editorId       String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  page        Page  @relation("PageRevisions", fields: [pageId], references: [id], onDelete: Restrict)
+  publishedOn Page? @relation("PublishedRevision")
+  editor      User  @relation(fields: [editorId], references: [id], onDelete: Restrict)
+
+  @@unique([pageId, number])
+  @@index([editorId])
+}
+
+model PageTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?
+  layout      Json
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model NavigationMenu {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String
+  location  String           @unique
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  items     NavigationItem[]
+}
+
+model NavigationItem {
+  id        String             @id @default(uuid()) @db.Uuid
+  menuId    String             @db.Uuid
+  parentId  String?            @db.Uuid
+  pageId    String?            @db.Uuid
+  label     String
+  url       String?
+  type      NavigationItemType
+  sortOrder Int                @default(0)
+  isVisible Boolean            @default(true)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  menu     NavigationMenu   @relation(fields: [menuId], references: [id], onDelete: Restrict)
+  parent   NavigationItem?  @relation("NavigationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children NavigationItem[] @relation("NavigationTree")
+  page     Page?            @relation(fields: [pageId], references: [id], onDelete: Restrict)
+
+  @@index([menuId, parentId, sortOrder])
+  @@index([parentId])
+  @@index([pageId])
 }

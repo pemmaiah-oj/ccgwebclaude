@@ -4,6 +4,7 @@ import { seed } from '../src/db/seed';
 import { bootstrap } from '../src/db/bootstrap';
 import { assignRole, disableUser, removeRole } from '../src/db/access';
 import { audit } from '../src/db/audit';
+import { assertValidMenuParent, assertValidPageParent } from '../src/db/tree';
 
 // Needs an EMPTY, disposable database.
 describe.skipIf(!process.env.TEST_DATABASE_URL)('database safeguards', () => {
@@ -43,5 +44,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('database safeguards', () => {
     const log = await audit(db, { action: 'password.change', entityType: 'User', changes: { newPassword: 'p' } });
     expect(log.changes).toEqual({ newPassword: '[redacted]' });
     await expect(db.auditLog.deleteMany()).rejects.toThrow('append-only');
+  });
+  it('protects CMS trees, targets and history', async () => {
+    const user = await db.user.findFirstOrThrow();
+    const by = { createdById: user.id, updatedById: user.id, content: {} };
+    const a = await db.page.create({ data: { ...by, title: 'A', slug: 'a' } });
+    const b = await db.page.create({ data: { ...by, title: 'B', slug: 'b', parentId: a.id } });
+    await expect(db.$transaction((tx) => assertValidPageParent(tx, a.id, b.id))).rejects.toThrow('Circular');
+    await db.pageRevision.create({ data: { pageId: b.id, number: 1, title: 'B', content: {}, editorId: user.id } });
+    await expect(db.page.delete({ where: { id: b.id } })).rejects.toThrow();
+    const menu = await db.navigationMenu.create({ data: { name: 'Header', location: 'HEADER' } });
+    await expect(db.navigationItem.create({ data: { menuId: menu.id, label: 'x', type: 'PAGE' } })).rejects.toThrow();
+    const item = (parentId?: string) => db.navigationItem.create({ data: { menuId: menu.id, parentId, label: 'x', type: 'CUSTOM_URL', url: '/x' } });
+    const one = await item(); const two = await item(one.id); const three = await item(two.id);
+    await expect(db.$transaction((tx) => assertValidMenuParent(tx, menu.id, null, three.id))).rejects.toThrow('levels');
+    await expect(db.$transaction((tx) => assertValidMenuParent(tx, menu.id, one.id, three.id))).rejects.toThrow('Circular');
   });
 });
