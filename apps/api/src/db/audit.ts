@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
 
 export type AuditAction = 'user.create' | 'user.disable' | 'role.assign' | 'role.remove' | 'permission.change'
-  | 'login.success' | 'login.failure' | 'password.change' | 'session.revoke';
+  | 'login.success' | 'login.failure' | 'password.change' | 'session.revoke'
+  | 'page.create' | 'page.update' | 'page.publish' | 'menu.create' | 'menu.update' | 'menu.item.create' | 'menu.item.update';
 const SECRET = /password|token|secret|totp|cookie/i;
 const redact = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(redact)
