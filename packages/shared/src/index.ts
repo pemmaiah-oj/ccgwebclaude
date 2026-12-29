@@ -10,12 +10,23 @@ export const ROLES: Record<string, readonly Permission[]> = {
   'Admissions Officer': ['enquiries:manage'],
 };
 
-export interface Grant { permissions: readonly Permission[]; departmentId?: string | null }
+export const SCOPED_ROLES: readonly string[] = ['Department Editor'];
+export interface Grant { role: string; permissions: readonly Permission[]; departmentId?: string | null }
 
-/** A grant limited to a department never applies outside it, or to unscoped resources. */
-export const can = (grants: readonly Grant[], permission: Permission, departmentId?: string) =>
-  grants.some((g) => g.permissions.includes(permission) && (!g.departmentId || g.departmentId === departmentId));
+const valid = (g: Grant) => SCOPED_ROLES.includes(g.role) === Boolean(g.departmentId);
 
-/** Nobody can grant what they do not hold without department limits. */
+/** resourceDepartmentId must come from the stored record, never from the request. */
+export const can = (grants: readonly Grant[], permission: Permission, resourceDepartmentId?: string | null) =>
+  grants.some((g) => valid(g) && g.permissions.includes(permission) &&
+    (!g.departmentId || g.departmentId === resourceDepartmentId));
+
+/** Only unscoped permissions can be passed on. */
 export const canGrant = (actor: readonly Grant[], wanted: readonly Permission[]) =>
   wanted.every((p) => can(actor, p));
+
+/** Admins manage only accounts and roles below Admin. */
+export const canManageRole = (actor: readonly Grant[], targetRoles: readonly string[], role: string, permissions: readonly Permission[]) => {
+  const isSuper = actor.some((g) => g.role === 'Super Admin' && valid(g));
+  const high = [role, ...targetRoles].some((r) => r === 'Super Admin' || r === 'Admin');
+  return can(actor, 'users:manage') && canGrant(actor, permissions) && (isSuper || !high);
+};
