@@ -1,9 +1,17 @@
+
 packages:
   - apps/*
   - packages/*
+
 onlyBuiltDependencies:
   - argon2
   - esbuild
   - prisma
   - "@prisma/client"
   - "@prisma/engines"
+
+# Security fixes: Prisma 6.19.3 pins vulnerable versions.
+# Remove once Prisma updates these dependencies.
+overrides:
+  "@prisma/config@6.19.3>deepmerge-ts": "8.0.2"
+  "@prisma/config@6.19.3>effect": "3.22.6"
