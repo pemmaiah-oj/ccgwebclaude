@@ -4,3 +4,9 @@ dist/
 .env
 .env.*
 !.env.example
+# Local development backups
+backups/
+apps/web/src-backup/
+apps/api/prisma/migrations_backup/
+audit-report.json
+package.json.backup
