@@ -2,19 +2,37 @@
 import {
   Body,
   Controller,
+  Get,
   Inject,
   Param,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 
 import { PrismaClient } from '@prisma/client';
-import { IsArray, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsArray,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 
-import { AuthGuard, AuthenticatedRequest } from '../auth/auth.guard';
-import { createPage, updatePage, publishPage, PageInput } from './pages.service';
-import { Req } from '@nestjs/common';
+import {
+  AuthGuard,
+  AuthenticatedRequest,
+} from '../auth/auth.guard';
+
+import {
+  createPage,
+  updatePage,
+  publishPage,
+  listPages,
+  getPage,
+  PageInput,
+} from './pages.service';
 
 class CreatePageDto {
   @IsString()
@@ -102,6 +120,31 @@ export class PagesController {
     private readonly db: PrismaClient,
   ) {}
 
+  // LIST ALL ACCESSIBLE PAGES
+  @Get()
+  async findAll(
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return listPages(
+      this.db,
+      request.user!.id,
+    );
+  }
+
+  // GET ONE PAGE FOR EDITING
+  @Get(':id')
+  async findOne(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return getPage(
+      this.db,
+      request.user!.id,
+      id,
+    );
+  }
+
+  // CREATE PAGE
   @Post()
   async create(
     @Req() request: AuthenticatedRequest,
@@ -114,6 +157,7 @@ export class PagesController {
     );
   }
 
+  // UPDATE PAGE
   @Patch(':id')
   async update(
     @Req() request: AuthenticatedRequest,
@@ -128,6 +172,7 @@ export class PagesController {
     );
   }
 
+  // PUBLISH PAGE
   @Post(':id/publish')
   async publish(
     @Req() request: AuthenticatedRequest,

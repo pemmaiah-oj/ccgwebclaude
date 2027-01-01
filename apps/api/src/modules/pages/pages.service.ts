@@ -2,6 +2,7 @@
 import {
   ForbiddenException,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 
 import { Page, Prisma, PrismaClient } from '@prisma/client';
@@ -101,6 +102,7 @@ async function revise(
   });
 }
 
+/** CREATE PAGE */
 export const createPage = (
   db: PrismaClient,
   actorId: string,
@@ -148,7 +150,7 @@ export const createPage = (
     return page;
   });
 
-/** Also the move operation: pass parentId (null for the top level). */
+/** UPDATE PAGE */
 export const updatePage = (
   db: PrismaClient,
   actorId: string,
@@ -233,6 +235,7 @@ export const updatePage = (
     return page;
   });
 
+/** PUBLISH PAGE */
 export const publishPage = (
   db: PrismaClient,
   actorId: string,
@@ -281,3 +284,170 @@ export const publishPage = (
       },
     });
   });
+
+/**
+ * Lists pages accessible to the current user.
+ * Unscoped users with page permissions can view all pages.
+ * Department-scoped users can view only their department pages.
+ */
+export const listPages = async (
+  db: PrismaClient,
+  actorId: string,
+) => {
+  const grants = await loadGrants(db, actorId);
+
+  const globalAccess = grants.some(
+    (grant) =>
+      !grant.departmentId &&
+      (
+        grant.permissions.includes('pages:edit') ||
+        grant.permissions.includes('pages:create')
+      ),
+  );
+
+  const departmentIds = [
+    ...new Set(
+      grants
+        .filter(
+          (grant) =>
+            Boolean(grant.departmentId) &&
+            (
+              grant.permissions.includes('pages:edit') ||
+              grant.permissions.includes('pages:create')
+            ),
+        )
+        .map((grant) => grant.departmentId as string),
+    ),
+  ];
+
+  if (!globalAccess && departmentIds.length === 0) {
+    throw new ForbiddenException('Insufficient permissions');
+  }
+
+  return db.page.findMany({
+    where: globalAccess
+      ? {}
+      : {
+          departmentId: {
+            in: departmentIds,
+          },
+        },
+    orderBy: {
+      updatedAt: 'desc',
+    },
+    include: {
+      parent: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      _count: {
+        select: {
+          revisions: true,
+        },
+      },
+    },
+  });
+};
+
+/**
+ * Retrieves one page for editing.
+ * Checks the user's page-edit permissions.
+ *
+ * Also returns the latest revision ID for publishing.
+ */
+export const getPage = async (
+  db: PrismaClient,
+  actorId: string,
+  id: string,
+) => {
+  const page = await db.page.findUniqueOrThrow({
+    where: { id },
+    include: {
+      parent: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      _count: {
+        select: {
+          revisions: true,
+        },
+      },
+      revisions: {
+        orderBy: {
+          number: 'desc',
+        },
+        take: 1,
+        select: {
+          id: true,
+          number: true,
+        },
+      },
+    },
+  });
+
+  const grants = await loadGrants(db, actorId);
+
+  need(grants, 'pages:edit', page.departmentId);
+
+  return page;
+};
+
+/**
+ * PUBLIC WEBSITE PAGE
+ *
+ * Retrieves only published pages.
+ * Uses the published revision instead of draft content.
+ * No user authentication is required.
+ */
+export const getPublishedPage = async (
+  db: PrismaClient,
+  slug: string,
+) => {
+  const page = await db.page.findFirst({
+    where: {
+      slug,
+      status: 'PUBLISHED',
+      publishedRevisionId: {
+        not: null,
+      },
+    },
+    select: {
+      id: true,
+      slug: true,
+      status: true,
+      publishedAt: true,
+      featuredImageRef: true,
+      publishedRevision: {
+        select: {
+          title: true,
+          content: true,
+          seoTitle: true,
+          seoDescription: true,
+          seoKeywords: true,
+        },
+      },
+    },
+  });
+
+  if (!page || !page.publishedRevision) {
+    throw new NotFoundException('Published page not found');
+  }
+
+  return {
+    id: page.id,
+    slug: page.slug,
+    title: page.publishedRevision.title,
+    content: page.publishedRevision.content,
+    seoTitle: page.publishedRevision.seoTitle,
+    seoDescription: page.publishedRevision.seoDescription,
+    seoKeywords: page.publishedRevision.seoKeywords,
+    featuredImageRef: page.featuredImageRef,
+    publishedAt: page.publishedAt,
+  };
+};
